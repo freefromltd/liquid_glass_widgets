@@ -509,8 +509,9 @@ class _TabBarVerticalLayoutState extends State<TabBarVerticalLayout>
                           child: GlassButton.custom(
                             onTap:
                                 () {}, // The capsule handles its own touches.
-                            shape:
-                                LiquidRoundedRectangle(borderRadius: width / 2),
+                            shape: LiquidRoundedSuperellipse(
+                              borderRadius: width / 2,
+                            ),
                             settings: widget.settings,
                             quality: widget.quality,
                             platformViewBackdrop: widget.platformViewBackdrop,
@@ -719,7 +720,7 @@ class _TabBarVerticalLayoutState extends State<TabBarVerticalLayout>
     final Widget capsule = collapsed
         ? GlassButton.custom(
             onTap: () => setState(() => _expanded = true),
-            shape: const LiquidRoundedRectangle(borderRadius: width / 2),
+            shape: const LiquidRoundedSuperellipse(borderRadius: width / 2),
             settings: widget.settings,
             quality: widget.quality,
             useOwnLayer: true,
@@ -878,7 +879,7 @@ class _VerticalSearchField extends StatelessWidget {
               color: resolve(hintColor ?? CupertinoColors.secondaryLabel),
             ),
             height: height,
-            shape: LiquidRoundedRectangle(borderRadius: height / 2),
+            shape: LiquidRoundedSuperellipse(borderRadius: height / 2),
             settings: settings,
             quality: quality,
             useOwnLayer: true,
@@ -972,8 +973,12 @@ class _IndicatorClipper extends CustomClipper<Path> {
 
   @override
   Path getClip(Size size) => Path()
-    ..addRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(rect.shortestSide / 2)));
+    ..addRSuperellipse(
+      RSuperellipse.fromRectAndRadius(
+        rect,
+        Radius.circular(rect.shortestSide / 2),
+      ),
+    );
 
   @override
   bool shouldReclip(_IndicatorClipper oldClipper) => oldClipper.rect != rect;

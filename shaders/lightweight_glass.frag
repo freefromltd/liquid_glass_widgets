@@ -8,6 +8,7 @@
 
 #include <flutter/runtime_effect.glsl>
 #include "gles_compat.glsl"
+#include "rsuperellipse_sdf.glsl"
 
 precision highp float;
 
@@ -218,11 +219,21 @@ void main() {
     r = uCornerRadius;
   }
 
-  vec2 q = abs(p) - halfSize + r;
-  
-  vec2 maxQ = max(q, 0.0);
-  float maxQLen = length(maxQ);
-  float dist = maxQLen + min(max(q.x, q.y), 0.0) - r;
+  float dist;
+  vec2 rseNorm;
+  if (uCornerRadius < 0.0 && uData6.x != uData6.z) {
+    vec3 gT = rseSDFGrad(p, halfSize, uData6.x);
+    vec3 gB = rseSDFGrad(p, halfSize, uData6.z);
+    float tAsym = smoothstep(-2.0, 2.0, p.y);
+    dist = mix(gT.x, gB.x, tAsym);
+    vec2 gMix = mix(gT.yz, gB.yz, tAsym);
+    float gMixLen = length(gMix);
+    rseNorm = gMixLen > 1e-4 ? (gMix / gMixLen) : gT.yz;
+  } else {
+    vec3 rse = rseSDFGrad(p, halfSize, r);
+    dist = rse.x;
+    rseNorm = rse.yz;
+  }
   float smoothing = 1.0 / uScale.x;
   // Under the light iOS 27 outline (rimShade) the edge ramps over one physical
   // pixel instead of two, as on the Premium path: the widget's clip already
@@ -240,10 +251,8 @@ void main() {
   } else {
 
   // ---- STAGE 2: SURFACE NORMALS ----
-  // Since gradient is analytically derived from maximum positive divergence,
-  // we do not need to re-clamp and calculate vector magnitudes.
-  bool isEdge = maxQLen > kNormalThreshold;
-  vec2 surfaceNormal = isEdge ? (sign(p) * maxQ / maxQLen) : vec2(0.0);
+  bool isEdge = dist > -r + kNormalThreshold;
+  vec2 surfaceNormal = isEdge ? rseNorm : vec2(0.0);
 
   // normalZ: the Z component of the 3D surface normal (view-facing component).
   // normalZ → 0 at the rim (surface nearly perpendicular to view ray)

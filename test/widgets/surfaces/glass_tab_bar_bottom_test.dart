@@ -1493,4 +1493,241 @@ void main() {
       });
     });
   });
+
+  group('GlassTabBar continuous superellipse contours', () {
+    const tabs = [
+      GlassTab(label: 'Home', icon: Icon(CupertinoIcons.home)),
+      GlassTab(label: 'Search', icon: Icon(CupertinoIcons.search)),
+      GlassTab(label: 'Profile', icon: Icon(CupertinoIcons.person)),
+    ];
+
+    testWidgets(
+        'GlassTabBar.bottom and GlassTabBar.inline resolve bar and indicator '
+        'to LiquidRoundedSuperellipse with exact nested radii', (tester) async {
+      await tester.pumpWidget(
+        createTestApp(
+          child: GlassTabBar.bottom(
+            tabs: tabs,
+            selectedIndex: 0,
+            onTabSelected: (_) {},
+          ),
+        ),
+      );
+
+      final barGlass = tester.widget<AdaptiveGlass>(
+        find.descendant(
+          of: find.byType(TabIndicator),
+          matching: find.byType(AdaptiveGlass),
+        ),
+      );
+      expect(
+        barGlass.shape,
+        equals(
+          const LiquidRoundedSuperellipse(
+            borderRadius: GlassDefaults.capsuleRadius,
+          ),
+        ),
+      );
+
+      final indicators = tester
+          .widgetList<AnimatedGlassIndicator>(
+            find.byType(AnimatedGlassIndicator),
+          )
+          .toList();
+      expect(indicators, isNotEmpty);
+      for (final indicator in indicators) {
+        expect(indicator.borderRadius, equals(GlassDefaults.capsuleRadius));
+      }
+
+      // Custom finite barBorderRadius (20) -> indicator (16) and JellyClipper (16)
+      // without 2x radius inflation, plus non-finite infinity normalization.
+      await tester.pumpWidget(
+        createTestApp(
+          child: GlassTabBar.inline(
+            tabs: tabs,
+            selectedIndex: 0,
+            onTabSelected: (_) {},
+            quality: GlassQuality.standard,
+            barBorderRadius: 20,
+          ),
+        ),
+      );
+
+      final inlineGlass = tester.widget<AdaptiveGlass>(
+        find.descendant(
+          of: find.byType(TabIndicator),
+          matching: find.byType(AdaptiveGlass),
+        ),
+      );
+      expect(
+        inlineGlass.shape,
+        equals(const LiquidRoundedSuperellipse(borderRadius: 20)),
+      );
+      final inlineIndicator = tester.widget<AnimatedGlassIndicator>(
+        find.byType(AnimatedGlassIndicator).first,
+      );
+      expect(inlineIndicator.borderRadius, equals(16.0));
+
+      final jellyClippers = tester
+          .widgetList<ClipPath>(
+            find.descendant(
+              of: find.byType(TabIndicator),
+              matching: find.byType(ClipPath),
+            ),
+          )
+          .map((clipPath) => clipPath.clipper)
+          .whereType<JellyClipper>()
+          .toList();
+      expect(jellyClippers, isNotEmpty);
+      for (final clipper in jellyClippers) {
+        expect(clipper.borderRadius, equals(16.0));
+      }
+
+      await tester.pumpWidget(
+        createTestApp(
+          child: GlassTabBar.inline(
+            tabs: tabs,
+            selectedIndex: 0,
+            onTabSelected: (_) {},
+            quality: GlassQuality.standard,
+            barBorderRadius: double.infinity,
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'updates _barShape across didUpdateWidget and clips shadow interior via even-odd hole',
+        (tester) async {
+      double barBorderRadius = 24.0;
+
+      await tester.pumpWidget(
+        createTestApp(
+          theme: ThemeData.light(),
+          child: StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                GlassTabBar.bottom(
+                  tabs: tabs,
+                  selectedIndex: 0,
+                  onTabSelected: (_) {},
+                  barBorderRadius: barBorderRadius,
+                ),
+                GestureDetector(
+                  onTap: () => setState(() {
+                    barBorderRadius = 30.0;
+                  }),
+                  child: const Text('update-radius'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      AdaptiveGlass readBarGlass() => tester.widget<AdaptiveGlass>(
+            find.descendant(
+              of: find.byType(TabIndicator),
+              matching: find.byType(AdaptiveGlass),
+            ),
+          );
+
+      expect(
+        readBarGlass().shape,
+        equals(const LiquidRoundedSuperellipse(borderRadius: 24.0)),
+      );
+
+      await tester.tap(find.text('update-radius'));
+      await tester.pump();
+      expect(
+        readBarGlass().shape,
+        equals(const LiquidRoundedSuperellipse(borderRadius: 30.0)),
+      );
+
+      final indicatorFinder = find.byType(TabIndicator);
+      final indicatorState = tester.state<TabIndicatorState>(indicatorFinder);
+      final shadowOverlay = indicatorState.buildShadowOverlay(
+        tester.element(indicatorFinder),
+      );
+      expect(shadowOverlay, isA<IgnorePointer>());
+      final clipPath = (shadowOverlay as IgnorePointer).child as ClipPath;
+      final inversePath = clipPath.clipper!.getClip(const Size(300, 62));
+      expect(inversePath.fillType, equals(PathFillType.evenOdd));
+      expect(inversePath.contains(const Offset(150, 31)), isFalse);
+      expect(inversePath.contains(const Offset(150, -10)), isTrue);
+
+      final decoratedBox = clipPath.child as DecoratedBox;
+      expect(decoratedBox.decoration, isA<ShapeDecoration>());
+      expect(
+        (decoratedBox.decoration as ShapeDecoration).shape,
+        equals(const LiquidRoundedSuperellipse(borderRadius: 30.0)),
+      );
+    });
+
+    testWidgets(
+        'GlassTabBar.searchable uses LiquidRoundedSuperellipse across bar and search pills',
+        (tester) async {
+      await tester.pumpWidget(
+        createTestApp(
+          child: GlassTabBar.searchable(
+            tabs: tabs,
+            selectedIndex: 0,
+            onTabSelected: (_) {},
+            searchConfig: GlassSearchBarConfig(
+              onSearchToggle: (_) {},
+            ),
+            isSearchActive: false,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final glassShapes = tester
+          .widgetList<AdaptiveGlass>(find.byType(AdaptiveGlass))
+          .map((w) => w.shape)
+          .toList();
+      expect(
+        glassShapes.whereType<LiquidRoundedSuperellipse>(),
+        isNotEmpty,
+      );
+      expect(
+        glassShapes.whereType<LiquidRoundedRectangle>(),
+        isEmpty,
+      );
+    });
+
+    test(
+        'JellyClipper builds continuous superellipse path and normalizes infinity',
+        () {
+      final superClipper = JellyClipper(
+        itemCount: 2,
+        alignment: const Alignment(-1, 0),
+        thickness: 0.0,
+        expansion: EdgeInsets.zero,
+        transform: Matrix4.identity(),
+        borderRadius: double.infinity,
+        indicatorPadding: EdgeInsets.zero,
+      );
+
+      const size = Size(240, 48);
+      final superPath = superClipper.getClip(size);
+      final rrectPath = Path()
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(0, 0, 120, 48),
+            const Radius.circular(23.9),
+          ),
+        );
+
+      expect(superPath.getBounds(), equals(const Rect.fromLTWH(0, 0, 120, 48)));
+      expect(superPath.contains(const Offset(60, 24)), isTrue);
+      // At the circular tangent x = 120 - 23.9 = 96.1, RRect is still flush
+      // with y = 0 while RSuperellipse has already retracted ~0.35 px inward.
+      expect(rrectPath.contains(const Offset(96.1, 0.18)), isTrue);
+      expect(superPath.contains(const Offset(96.1, 0.18)), isFalse);
+
+      expect(superClipper.shouldReclip(superClipper), isFalse);
+    });
+  });
 }

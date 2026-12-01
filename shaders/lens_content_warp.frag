@@ -29,6 +29,7 @@
 precision highp float;
 
 #include <flutter/runtime_effect.glsl>
+#include "rsuperellipse_sdf.glsl"
 
 // Slots 0-1: uSize — size of the filtered texture in physical pixels. Set by
 // the engine.
@@ -63,8 +64,7 @@ float lensSd(vec2 local) {
     vec2 p = local - uLens.xy;
     vec2 halfSize = max(uLens.zw, vec2(0.5));
     float radius = min(uWarp.x, min(halfSize.x, halfSize.y));
-    vec2 q = abs(p) - halfSize + vec2(radius);
-    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+    return rseSDF(p, halfSize, radius);
 }
 
 // Signed distance to the lens in its own space (negative inside), and the
@@ -74,17 +74,9 @@ float lensDistance(vec2 local, out vec2 normal) {
     vec2 p = local - uLens.xy;
     vec2 halfSize = max(uLens.zw, vec2(0.5));
     float radius = min(uWarp.x, min(halfSize.x, halfSize.y));
-    vec2 q = abs(p) - halfSize + vec2(radius);
-    float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-    vec2 s = vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
-    vec2 rimNormal;
-    if (q.x > 0.0 && q.y > 0.0) {
-        rimNormal = normalize(q) * s;
-    } else if (q.x > q.y) {
-        rimNormal = vec2(s.x, 0.0);
-    } else {
-        rimNormal = vec2(0.0, s.y);
-    }
+    vec3 rse = rseSDFGrad(p, halfSize, radius);
+    float sd = rse.x;
+    vec2 rimNormal = rse.yz;
     vec2 ellipseNormal = p / (halfSize * halfSize);
     float ellipseLength = length(ellipseNormal);
     ellipseNormal = ellipseLength > 1e-6 ? ellipseNormal / ellipseLength : rimNormal;

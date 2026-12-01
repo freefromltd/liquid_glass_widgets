@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/src/engine/rendering/liquid_glass_render_object.dart';
-import 'package:liquid_glass_widgets/src/widgets/surfaces/lens_content_warp.dart';
 import 'package:liquid_glass_widgets/src/widgets/surfaces/tab_bar_bottom_internal.dart';
 
 import '../../shared/test_helpers.dart';
@@ -431,6 +430,7 @@ void main() {
       expect(uniforms[3], 1.0);
       expect(uniforms[4], closeTo(8.1, 1e-9));
       expect(uniforms[5], closeTo(42, 1e-9));
+      expect(uniforms[6], 0.0);
     });
   });
 }

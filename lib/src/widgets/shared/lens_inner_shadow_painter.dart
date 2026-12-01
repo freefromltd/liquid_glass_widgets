@@ -4,6 +4,8 @@
 // NOT part of the public API — do not export from liquid_glass_widgets.dart.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../../constants/glass_defaults.dart';
@@ -42,10 +44,6 @@ class LensInnerShadowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      GlassDefaults.safeCircularRadius(borderRadius),
-    );
     final shadowPaint = Paint()
       ..color = Color.from(
         alpha: shadowOpacity * opacity,
@@ -55,27 +53,40 @@ class LensInnerShadowPainter extends CustomPainter {
       )
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 1.5);
 
-    // Outer drop shadow of the lifted lens (`shadowOffsetY = 7`, `radius = 3`,
-    // `opacity = 0.06`), clipped to the exterior of the lens silhouette so the
-    // clear interior is never darkened.
+    final safeRadius = GlassDefaults.safeCircularRadius(borderRadius);
+    final rse = RSuperellipse.fromRectAndRadius(Offset.zero & size, safeRadius);
+    final shiftedRse = RSuperellipse.fromRectAndRadius(
+      (Offset.zero & size).shift(const Offset(0, offsetY)),
+      safeRadius,
+    );
+    final insetX = math.min(1.25, math.max(0.0, size.width / 2.0));
+    final insetY = math.min(1.25, math.max(0.0, size.height / 2.0));
+    final deflatedRect = Rect.fromLTRB(
+      insetX,
+      insetY,
+      math.max(insetX, size.width - insetX),
+      math.max(insetY, size.height - insetY),
+    );
+    final deflatedRse = RSuperellipse.fromRectAndRadius(
+      deflatedRect,
+      GlassDefaults.safeCircularRadius(math.max(0.0, borderRadius - 1.25)),
+    );
+
     final outerClip = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect((Offset.zero & size).inflate(radius * 6 + offsetY))
-      ..addRRect(rrect);
+      ..addRSuperellipse(rse);
     canvas.save();
     canvas.clipPath(outerClip);
-    canvas.drawRRect(rrect.shift(const Offset(0, offsetY)), shadowPaint);
+    canvas.drawRSuperellipse(shiftedRse, shadowPaint);
     canvas.restore();
 
-    // Inner top shadow (`innerShadowOffsetY = 7`, `innerShadowRadius = 3`),
-    // inset by 1.25 pt so the 0..1.25 pt top inner specular rim highlight
-    // stays crisp.
     final hole = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect((Offset.zero & size).inflate(radius * 6 + offsetY))
-      ..addRRect(rrect.shift(const Offset(0, offsetY)));
+      ..addRSuperellipse(shiftedRse);
     canvas.save();
-    canvas.clipRRect(rrect.deflate(1.25));
+    canvas.clipRSuperellipse(deflatedRse);
     canvas.drawPath(hole, shadowPaint);
     canvas.restore();
   }

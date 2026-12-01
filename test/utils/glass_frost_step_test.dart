@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/src/renderer/glass_frost_budget.dart';
-import 'package:liquid_glass_widgets/utils/glass_quality_adapter.dart';
 
 // With frostStep, the adaptive scope steps premium → premium without frost →
 // standard, and back up the same way, so a device that can't afford the iOS 27

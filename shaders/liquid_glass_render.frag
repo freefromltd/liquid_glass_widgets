@@ -36,6 +36,7 @@ precision highp float; // mediump causes colour banding (10-bit mantissa on mobi
 #include "displacement_encoding.glsl"
 #include "gles_compat.glsl"
 #include "render.glsl"
+#include "rsuperellipse_sdf.glsl"
 
 // Slot 0-1:  uSize           — physical-pixel size of the backdrop capture
 // Slots 2-3: uGeometryOffset — top-left of geometry matte in physical pixels
@@ -156,7 +157,7 @@ uniform float uBodyShade;
 uniform vec4 uNativeLens;
 
 // Slots 50-53: uNativeAberration — x: red/blue split at the rim, y: band
-// width (physical pixels), zw: unused.
+// width (physical pixels), z, w: unused.
 uniform vec4 uNativeAberration;
 
 // Slots 54-57: uFace — CoreAnimation glassFace tone transform:
@@ -470,17 +471,9 @@ float nativeLensDistance(vec2 frag, out vec2 normal) {
     vec2 halfSize = max(0.5 * uGeometrySize - vec2(2.0 * px), vec2(1.0));
     vec2 p = frag - (uGeometryOffset + 0.5 * uGeometrySize);
     float radius = min(halfSize.x, halfSize.y);
-    vec2 q = abs(p) - halfSize + vec2(radius);
-    float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-    vec2 s = vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
-    vec2 rimNormal;
-    if (q.x > 0.0 && q.y > 0.0) {
-        rimNormal = normalize(q) * s;
-    } else if (q.x > q.y) {
-        rimNormal = vec2(s.x, 0.0);
-    } else {
-        rimNormal = vec2(0.0, s.y);
-    }
+    vec3 rse = rseSDFGrad(p, halfSize, radius);
+    float sd = rse.x;
+    vec2 rimNormal = rse.yz;
     vec2 ellipseNormal = p / (halfSize * halfSize);
     float ellipseLength = length(ellipseNormal);
     ellipseNormal = ellipseLength > 1e-6 ? ellipseNormal / ellipseLength : rimNormal;
@@ -505,11 +498,10 @@ vec2 nativeLensClampUV(
     vec2 invSize
 ) {
     vec2 rel = point - center;
-    vec2 spine = clamp(rel, -seg, seg);
-    vec2 delta = rel - spine;
-    float dist = length(delta);
-    if (dist > rIn) {
-        point = center + spine + delta * (rIn / dist);
+    vec2 halfSizeIn = seg + vec2(rIn);
+    vec3 rse = rseSDFGrad(rel, halfSizeIn, rIn);
+    if (rse.x > 0.0) {
+        point -= rse.x * rse.yz;
     }
     vec2 uv = clamp((point + uCaptureOffset) * invSize,
                     halfTexel, vec2(1.0) - halfTexel);

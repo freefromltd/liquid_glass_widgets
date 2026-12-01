@@ -12,6 +12,7 @@ import '../../src/engine/glass_face_optics.dart';
 import '../../src/engine/internal/transform_tracking_repaint_boundary_mixin.dart';
 import '../../src/renderer/glass_backdrop_group.dart';
 import '../../src/renderer/liquid_glass_renderer.dart';
+import '../../src/widgets/shared/glass_shape_clip.dart';
 import '../../theme/glass_theme.dart';
 
 import 'inherited_liquid_glass.dart';
@@ -63,6 +64,7 @@ class LightweightLiquidGlass extends StatefulWidget {
     this.densityFactor = 0.0,
     this.indicatorWeight = 0.0,
     this.backgroundKey,
+    this.platformViewBackdrop = false,
     super.key,
   });
 
@@ -75,6 +77,7 @@ class LightweightLiquidGlass extends StatefulWidget {
     this.densityFactor = 0.0,
     this.indicatorWeight = 0.0,
     this.backgroundKey,
+    this.platformViewBackdrop = false,
     super.key,
   }) : settings = null;
 
@@ -120,6 +123,13 @@ class LightweightLiquidGlass extends StatefulWidget {
 
   /// Optional background capture key.
   final GlobalKey? backgroundKey;
+
+  /// Whether this surface sits over an iOS `PlatformView`.
+  ///
+  /// When `true`, forces [ClipRRect] (and circular-arc shader geometry) so
+  /// Flutter PR #177551 forwards the clip to the iOS `PlatformView` mutator
+  /// stack and prevents rectangular blur halos.
+  final bool platformViewBackdrop;
 
   // Cache the FragmentProgram (compiled shader code) globally
   static ui.FragmentProgram? _cachedProgram;
@@ -534,17 +544,9 @@ class _LightweightLiquidGlassState extends State<LightweightLiquidGlass>
       ),
     );
 
-    // ClipRRect matches lightweight_glass.frag's circular-arc RRect SDF
-    // boundary identically (eliminating the corner-shoulder clip/shader
-    // mismatch that occurs when a superellipse clip slices into a circular-arc
-    // SDF rim), and Flutter PR #177551 (3.41+) forwards ClipRRect to the iOS
-    // PlatformView mutator stack so BackdropFilter clips over PlatformViews.
-    final shapeRadius = widget.shape.toBorderRadius();
-    if (shapeRadius != null) {
-      return ClipRRect(borderRadius: shapeRadius, child: effect);
-    }
-    return ClipPath(
-      clipper: ShapeBorderClipper(shape: widget.shape.toOutlinedBorder()),
+    return GlassShapeClip(
+      shape: widget.shape,
+      platformViewBackdrop: widget.platformViewBackdrop,
       child: effect,
     );
   }

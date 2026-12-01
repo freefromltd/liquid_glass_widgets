@@ -76,8 +76,11 @@ export 'utils/glass_morph_controller.dart'
 export 'utils/glass_spring.dart';
 export 'utils/indicator_jelly.dart' show IndicatorJelly, IndicatorJellyPhysics;
 export 'utils/indicator_lens.dart' show IndicatorLensOptics;
+export 'utils/glass_quality_adapter.dart' show GlassQualityAdapter;
 export 'utils/glass_performance_monitor.dart'
     show GlassPerformanceMonitor; // PremiumGlassTracker is internal
+export 'src/widgets/surfaces/lens_content_warp.dart'
+    show LensContentWarp, LensGeometry, LensGeometryResolver;
 
 // Widgets - Containers
 export 'widgets/containers/glass_card.dart';

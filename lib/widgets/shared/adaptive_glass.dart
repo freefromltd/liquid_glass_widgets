@@ -6,6 +6,7 @@ import '../../constants/glass_defaults.dart';
 import '../../src/renderer/glass_frost_budget.dart';
 import '../../src/renderer/glass_backdrop_group.dart';
 import '../../src/renderer/liquid_glass_renderer.dart';
+import '../../src/widgets/shared/glass_shape_clip.dart';
 import '../../theme/glass_theme.dart';
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
@@ -403,6 +404,7 @@ class AdaptiveGlass extends StatelessWidget {
         final Widget container = LightweightLiquidGlass(
           shape: shape,
           settings: effectiveSettings,
+          platformViewBackdrop: platformViewBackdrop,
           densityFactor: 0.0, // Containers are never elevated
           glowIntensity: 0.0, // Containers don't glow
           child: InheritedLiquidGlass(
@@ -422,6 +424,7 @@ class AdaptiveGlass extends StatelessWidget {
       final Widget lightweightWidget = LightweightLiquidGlass(
         shape: shape,
         settings: effectiveSettings,
+        platformViewBackdrop: platformViewBackdrop,
         densityFactor: densityFactor, // 0.0 or 1.0 based on elevation
         glowIntensity:
             glowIntensity * 0.35, // Normalise additive glow to match Impeller
@@ -591,8 +594,8 @@ class AdaptiveGlass extends StatelessWidget {
   // A shape-matched color pad composited BEHIND the glass (the inverse of the
   // drop shadow, which sits OUTSIDE the boundary). Gives a control's content
   // contrast over rich/colorful backdrops — video, maps, photography — where
-  // the glass tint alone can't. Rendered at the widget level via [_ShapeClip]
-  // (ClipRRect for superellipses, so the clip forwards to the iOS PlatformView
+  // the glass tint alone can't. Rendered at the widget level via [GlassShapeClip]
+  // (ClipRRect over PlatformViews so the clip forwards to the iOS PlatformView
   // mutator stack), independent of the shader tier — so it works over a
   // PlatformView, where a shader-side tint cannot reach.
   //
@@ -615,7 +618,7 @@ class AdaptiveGlass extends StatelessWidget {
         // alpha == 0) so [glass] keeps its Stack slot across 0.0 ↔ 1.0.
         Positioned.fill(
           child: IgnorePointer(
-            child: _ShapeClip(
+            child: GlassShapeClip(
               shape: shape,
               platformViewBackdrop: platformViewBackdrop,
               child: ColoredBox(color: backerColor),
@@ -682,7 +685,7 @@ class _InverseShapeClipper extends CustomClipper<Path> {
 // Visual composition (bottom to top):
 //   1. Translucent tinted ShapeDecoration fill (respects bodyMode/glassColor/
 //      whitenStrength — same knobs as the Standard shader path)
-//   2. Child content, clipped to shape via _ShapeClip
+//   2. Child content, clipped to shape via GlassShapeClip
 //   3. _SpecularRimPainter — identical rim/specular as _FrostedFallback
 //
 // No BackdropFilter. No FragmentShader. No GPU compositor stall.
@@ -745,7 +748,7 @@ class _VibrancyFill extends StatelessWidget {
         ),
 
         // 2. Child content clipped to shape.
-        _ShapeClip(
+        GlassShapeClip(
           shape: shape,
           child: content,
         ),
@@ -756,7 +759,7 @@ class _VibrancyFill extends StatelessWidget {
         if (!_FrostedFallback._isFlatEdge(shape))
           Positioned.fill(
             child: IgnorePointer(
-              child: _ShapeClip(
+              child: GlassShapeClip(
                 shape: shape,
                 child: CustomPaint(
                   painter: _SpecularRimPainter(
@@ -966,7 +969,7 @@ class _FrostedFallback extends StatelessWidget {
           // around rounded glass surfaces stacked over PlatformViews
           // (e.g. mapbox_maps_flutter, video_player on iOS).
           Positioned.fill(
-            child: _ShapeClip(
+            child: GlassShapeClip(
               shape: shape,
               platformViewBackdrop: platformViewBackdrop,
               child: body,
@@ -999,10 +1002,10 @@ class _FrostedFallback extends StatelessWidget {
 
         // Text and contents MUST be strictly clipped to corner radii.
         // Same ClipRRect-over-ClipPath rationale as the blur body
-        // above — see the [_ShapeClip] doc comment.
+        // above — see the [GlassShapeClip] doc comment.
         // Opacity wraps only the child (sibling above BackdropFilter, never an
         // ancestor of BackdropFilterLayer) and stays mounted for stable identity.
-        _ShapeClip(
+        GlassShapeClip(
           shape: shape,
           platformViewBackdrop: platformViewBackdrop,
           child: GlassControlledOpacity(
@@ -1012,7 +1015,7 @@ class _FrostedFallback extends StatelessWidget {
         ),
 
         // Specular Rim: drawn as a pure native overlay vector perfectly on top.
-        // Wrapped in _ShapeClip because canvas.drawPath draws a center-aligned
+        // Wrapped in GlassShapeClip because canvas.drawPath draws a center-aligned
         // stroke. Clipping it removes the outer half, creating a true 'inner
         // border' which is optically correct for glass internal reflections.
         //
@@ -1021,7 +1024,7 @@ class _FrostedFallback extends StatelessWidget {
         if (!_isFlatEdge(shape))
           Positioned.fill(
             child: IgnorePointer(
-              child: _ShapeClip(
+              child: GlassShapeClip(
                 shape: shape,
                 platformViewBackdrop: platformViewBackdrop,
                 child: CustomPaint(
@@ -1119,7 +1122,7 @@ class _SpecularRimPainter extends CustomPainter {
 
     // Draw strokes along deflated paths so the stroke outer edge coincides
     // with the shape boundary and stays strictly inside bounds. This eliminates
-    // coincident-edge anti-aliasing conflict with _ShapeClip during scaling/transforms.
+    // coincident-edge anti-aliasing conflict with GlassShapeClip during scaling/transforms.
     final path1 = shape.getOuterPath(
       bounds.width > w1 * 2 && bounds.height > w1 * 2
           ? bounds.deflate(w1 / 2)
@@ -1154,86 +1157,6 @@ class _SpecularRimPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SpecularRimPainter old) =>
       old.settings != settings || old.shape != shape;
-}
-
-/// Wraps [child] in [ClipRRect] when the shape resolves to a
-/// `RoundedRectangleBorder` (i.e. [LiquidRoundedSuperellipse] or
-/// [LiquidVerticalRoundedSuperellipse]), otherwise falls back to
-/// [ClipPath] with `ShapeBorderClipper`.
-///
-/// **Why this matters:** Flutter framework PR #177551 (merged Dec 2025,
-/// shipped in 3.41.0-0.0.pre and forward) forwards `ClipRRect` clip data
-/// to the iOS PlatformView mutator stack — which lets the engine
-/// correctly clip a descendant [BackdropFilter] over a PlatformView.
-/// The same fix does NOT apply to `ClipPath`, even when the path inside
-/// is mathematically a rounded rect.
-///
-/// Eliminates the rectangular blur halo that appeared around rounded
-/// `_FrostedFallback` surfaces when stacked over a PlatformView (e.g.
-/// `mapbox_maps_flutter`'s `MapWidget`, `video_player` on iOS).
-///
-/// When [platformViewBackdrop] is true, any shape that can be expressed
-/// as a [BorderRadius] (including [LiquidOval] → `circular(9999)` and
-/// [LiquidRoundedRectangle]) is also routed through [ClipRRect] so the
-/// clip is forwarded and the frost is bounded to the shape on PlatformViews.
-/// Off a PlatformView, [LiquidOval] retains an exact [ClipPath] ellipse.
-class _ShapeClip extends StatelessWidget {
-  const _ShapeClip({
-    required this.shape,
-    required this.child,
-    this.platformViewBackdrop = false,
-  });
-
-  final LiquidShape shape;
-  final Widget child;
-
-  /// When the clipped subtree sits over an iOS PlatformView, force a
-  /// [ClipRRect]-based clip even for shapes that would otherwise fall through to
-  /// a [ClipPath] (e.g. [LiquidOval], [LiquidRoundedRectangle]).
-  ///
-  /// Flutter's clip forwarding (#177551, 3.41+) only sends ClipRRect clip data
-  /// to the iOS PlatformView mutator stack — a ClipPath leaves a descendant
-  /// [BackdropFilter] unclipped, so the frost leaks a rectangular halo around
-  /// the (visually round) surface. A ClipRRect with a full radius renders the
-  /// same circle/stadium but IS forwarded, bounding the frost to the shape.
-  /// Off a PlatformView the ClipPath path is exact (a true ellipse), so the swap
-  /// is gated on this flag.
-  final bool platformViewBackdrop;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = this.shape;
-
-    // Over a PlatformView, ClipRSuperellipse is NOT forwarded to the
-    // PlatformView mutator stack (Flutter PR #177551 only forwards ClipRRect).
-    // The platformViewBackdrop guard must be checked FIRST so it can override
-    // shape-specific routing — otherwise a LiquidRoundedSuperellipse would take
-    // the ClipRSuperellipse branch below and leave the BackdropFilter unclipped,
-    // producing a rectangular halo around the glass surface.
-    if (platformViewBackdrop) {
-      final borderRadius = AdaptiveGlass._borderRadiusFromShape(shape);
-      if (borderRadius != null) {
-        return ClipRRect(borderRadius: borderRadius, child: child);
-      }
-    }
-
-    // Not over a PlatformView: use the native superellipse clip for exact
-    // iOS-continuous-curve fidelity. ClipRSuperellipse matches the shader SDF
-    // boundary precisely, eliminating the clip/shader mismatch that caused
-    // sub-pixel edge fringing on the frosted fallback path.
-    final borderRadius = shape.toBorderRadius();
-    if (borderRadius != null) {
-      if (shape.isSuperellipse) {
-        return ClipRSuperellipse(borderRadius: borderRadius, child: child);
-      }
-      return ClipRRect(borderRadius: borderRadius, child: child);
-    }
-
-    return ClipPath(
-      clipper: ShapeBorderClipper(shape: shape.toOutlinedBorder()),
-      child: child,
-    );
-  }
 }
 
 /// [settings] for the lightweight shader, which draws neither the iOS 27 frost,

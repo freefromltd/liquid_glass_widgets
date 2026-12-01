@@ -1,7 +1,4 @@
-// ignore_for_file: public_member_api_docs
 // Content warp of the native tab-bar lens (see IndicatorLensOptics).
-//
-// NOT part of the public API — do not export from liquid_glass_widgets.dart.
 library;
 
 import 'dart:ui' as ui;
@@ -10,10 +7,12 @@ import 'package:flutter/widgets.dart';
 
 import '../../../utils/indicator_lens.dart';
 
+/// Rounded-rectangle bounds and jelly transform for a lifted glass lens.
+typedef LensGeometry = ({RRect rrect, Matrix4 transform});
+
 /// The lens inside a [LensContentWarp] of the given size: its rounded
 /// rectangle and the jelly transform applied to it.
-typedef LensGeometryResolver = ({RRect rrect, Matrix4 transform}) Function(
-    Size size);
+typedef LensGeometryResolver = LensGeometry Function(Size size);
 
 /// Clips [child] to the lifted lens and bends it the way UIKit's
 /// `liftedContentWarpWrapper` bends the selected-colour tab items: displaced
@@ -23,6 +22,7 @@ typedef LensGeometryResolver = ({RRect rrect, Matrix4 transform}) Function(
 /// Impeller. Without it, before the shader has loaded, or while the lens
 /// rests, [child] is only clipped.
 class LensContentWarp extends StatefulWidget {
+  /// Creates a [LensContentWarp] widget.
   const LensContentWarp({
     required this.optics,
     required this.lift,
@@ -47,8 +47,10 @@ class LensContentWarp extends StatefulWidget {
   /// lens fringe in colour the way they do natively.
   final Color backdrop;
 
+  /// Clip behavior used when the lens rests (`!warping`).
   final Clip clipBehavior;
 
+  /// The child content warped inside the lifted lens.
   final Widget child;
 
   static const _assetPath =
@@ -79,6 +81,7 @@ class LensContentWarp extends StatefulWidget {
     }();
   }
 
+  /// Resets the cached shader program for tests.
   @visibleForTesting
   static void resetForTesting() {
     _program = null;
@@ -161,7 +164,10 @@ class _LensContentWarpState extends State<LensContentWarp> {
         // shader pass every 120 Hz drag frame.
         return ClipPath(
           clipBehavior: warping ? Clip.none : widget.clipBehavior,
-          clipper: _LensClipper(widget.lensGeometry, clipToLens: !warping),
+          clipper: _LensClipper(
+            widget.lensGeometry,
+            clipToLens: !warping,
+          ),
           child: ImageFiltered(
             enabled: warping,
             imageFilter: warping ? _filterFor(size) : _identity,
@@ -191,7 +197,10 @@ class _LensContentWarpState extends State<LensContentWarp> {
 }
 
 class _LensClipper extends CustomClipper<Path> {
-  _LensClipper(this.lensGeometry, {required this.clipToLens});
+  _LensClipper(
+    this.lensGeometry, {
+    required this.clipToLens,
+  });
 
   final LensGeometryResolver lensGeometry;
   final bool clipToLens;
@@ -200,7 +209,17 @@ class _LensClipper extends CustomClipper<Path> {
   Path getClip(Size size) {
     if (!clipToLens) return Path()..addRect(Offset.zero & size);
     final lens = lensGeometry(size);
-    return (Path()..addRRect(lens.rrect)).transform(lens.transform.storage);
+    return (Path()
+          ..addRSuperellipse(
+            RSuperellipse.fromRectAndCorners(
+              lens.rrect.outerRect,
+              topLeft: lens.rrect.tlRadius,
+              topRight: lens.rrect.trRadius,
+              bottomRight: lens.rrect.brRadius,
+              bottomLeft: lens.rrect.blRadius,
+            ),
+          ))
+        .transform(lens.transform.storage);
   }
 
   // The resolver is rebuilt on every frame the lens moves, so reclip on

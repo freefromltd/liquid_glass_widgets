@@ -245,7 +245,7 @@ void main() {
       expect(
         geo,
         contains(
-          'if (unitGradBound && uThickness > 0.0 && sd < -(uThickness + edgePad + smoothing))',
+          'if (unitGradBound && uThickness > 0.0 && sd < -(uThickness + edgePad + smoothing + 2.0))',
         ),
       );
     });
@@ -273,11 +273,11 @@ void main() {
   });
 
   group('Native tab-bar lens optics & tap budget', () {
-    test('liquid_glass_render clamps nativeLens samples to the capsule spine',
+    test('liquid_glass_render clamps nativeLens samples to the superellipse',
         () {
       final clampUv = _body(render, 'vec2 nativeLensClampUV(');
-      expect(clampUv, contains('vec2 spine = clamp(rel, -seg, seg);'));
-      expect(clampUv, contains('if (dist > rIn)'));
+      expect(clampUv, contains('vec3 rse = rseSDFGrad(rel, halfSizeIn, rIn);'));
+      expect(clampUv, contains('if (rse.x > 0.0)'));
       expect(render, contains('if (!nativeLens) {'));
     });
 

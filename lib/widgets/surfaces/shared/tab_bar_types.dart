@@ -147,8 +147,17 @@ class JellyClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final lens = lensGeometry(size);
-    final indicatorPath =
-        (Path()..addRRect(lens.rrect)).transform(lens.transform.storage);
+    final indicatorPath = (Path()
+          ..addRSuperellipse(
+            RSuperellipse.fromRectAndCorners(
+              lens.rrect.outerRect,
+              topLeft: lens.rrect.tlRadius,
+              topRight: lens.rrect.trRadius,
+              bottomRight: lens.rrect.brRadius,
+              bottomLeft: lens.rrect.blRadius,
+            ),
+          ))
+        .transform(lens.transform.storage);
 
     if (inverse) {
       // The inverse mask only has to cut the lens out. Its outer rectangle is
@@ -256,7 +265,9 @@ class JellyClipper extends CustomClipper<Path> {
 
     // Clamp radius to avoid invalid RRect paths on Impeller.
     final maxRadius = (inflatedRect.shortestSide / 2) - 0.1;
-    final safeRadius = borderRadius > maxRadius ? maxRadius : borderRadius;
+    final safeRadius = !borderRadius.isFinite || borderRadius > maxRadius
+        ? maxRadius
+        : borderRadius;
 
     final rrect = RRect.fromRectAndRadius(
       inflatedRect,

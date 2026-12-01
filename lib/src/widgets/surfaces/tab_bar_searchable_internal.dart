@@ -93,7 +93,9 @@ class DismissPill extends StatelessWidget {
                   ? GlassThemeHelpers.resolveSettings(context)
                       .copyWith(glassColor: safeColor)
                   : null),
-      shape: LiquidRoundedRectangle(borderRadius: barBorderRadius),
+      shape: LiquidRoundedSuperellipse(
+        borderRadius: GlassDefaults.safeRadius(barBorderRadius),
+      ),
       icon: cancelIcon ??
           Icon(
             CupertinoIcons.xmark,
@@ -275,15 +277,18 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
   }
 
   // Cached shape to avoid recreation on every animation frame
-  late LiquidRoundedRectangle _barShape =
-      LiquidRoundedRectangle(borderRadius: widget.barBorderRadius);
+  late LiquidRoundedSuperellipse _barShape = LiquidRoundedSuperellipse(
+    borderRadius: GlassDefaults.safeRadius(widget.barBorderRadius),
+  );
 
   @override
   void didUpdateWidget(covariant SearchableTabIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
     updateTabAlignIfNeeded(oldWidget.tabIndex, oldWidget.tabCount);
     if (oldWidget.barBorderRadius != widget.barBorderRadius) {
-      _barShape = LiquidRoundedRectangle(borderRadius: widget.barBorderRadius);
+      _barShape = LiquidRoundedSuperellipse(
+        borderRadius: GlassDefaults.safeRadius(widget.barBorderRadius),
+      );
     }
   }
 
@@ -539,10 +544,9 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
         clipBehavior: Clip.antiAlias,
         clipper: _InverseSearchBarClipper(_barShape),
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius:
-                GlassDefaults.safeBorderRadius(widget.barBorderRadius),
-            boxShadow: shadows,
+          decoration: ShapeDecoration(
+            shape: _barShape,
+            shadows: shadows,
           ),
         ),
       ),
@@ -680,7 +684,7 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
       expansion: exp,
       transform: jellyTransform,
       jelly: jelly,
-      borderRadius: effRadius * 2,
+      borderRadius: effRadius,
     );
     final selectedContent = Container(
       padding: widget.tabPadding,
@@ -700,7 +704,7 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
             expansion: exp,
             transform: jellyTransform,
             jelly: jelly,
-            borderRadius: effRadius * 2,
+            borderRadius: effRadius,
             inverse: true,
           ),
           child: Container(
@@ -900,7 +904,7 @@ class SearchableTabIndicatorState extends State<SearchableTabIndicator>
                     expansion: exp,
                     transform: jellyTransform,
                     jelly: jelly,
-                    borderRadius: indicatorRadius * 2,
+                    borderRadius: indicatorRadius,
                   ),
                   child: Container(
                     padding: widget.tabPadding,
@@ -1122,10 +1126,9 @@ class SearchPillState extends State<SearchPill> {
         clipBehavior: Clip.antiAlias,
         clipper: _InverseSearchBarClipper(pillShape),
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius:
-                GlassDefaults.safeBorderRadius(widget.barBorderRadius),
-            boxShadow: shadows,
+          decoration: ShapeDecoration(
+            shape: pillShape,
+            shadows: shadows,
           ),
         ),
       ),
@@ -1154,7 +1157,9 @@ class SearchPillState extends State<SearchPill> {
     final iconColor = resolveIconColor(rawIconColor);
     final micColor =
         resolveIconColor(widget.config.micIconColor ?? rawIconColor);
-    final shape = LiquidRoundedRectangle(borderRadius: widget.barBorderRadius);
+    final shape = LiquidRoundedSuperellipse(
+      borderRadius: GlassDefaults.safeRadius(widget.barBorderRadius),
+    );
 
     // LayoutBuilder reads the ACTUAL rendered width on every frame.
     // When isActive flips true, AnimatedContainer starts at compact width
@@ -1451,10 +1456,10 @@ class _InverseSearchBarClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final rect = Offset.zero & size;
-    final shapePath = shape.getOuterPath(rect);
-    final outerRect = rect.inflate(50.0);
-    final outerPath = Path()..addRect(outerRect);
-    return Path.combine(PathOperation.difference, outerPath, shapePath);
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(rect.inflate(50.0))
+      ..addPath(shape.getOuterPath(rect), Offset.zero);
   }
 
   @override
@@ -1530,7 +1535,9 @@ class MinimizableTrailingPill extends StatelessWidget {
 
     final rawIconColor = iconColor ?? CupertinoColors.label;
     final resolvedIconColor = resolveIconColor(rawIconColor);
-    final shape = LiquidRoundedRectangle(borderRadius: barBorderRadius);
+    final shape = LiquidRoundedSuperellipse(
+      borderRadius: GlassDefaults.safeRadius(barBorderRadius),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
